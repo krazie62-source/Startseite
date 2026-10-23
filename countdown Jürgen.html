@@ -49,11 +49,6 @@
       text-shadow: 0 0 18px rgba(255,199,115,0.18);
     }
 
-    .sub {
-      margin: 0 0 16px;
-      color: rgba(255,255,255,0.75);
-    }
-
     .target {
       padding: 8px 12px;
       border: 1px dashed rgba(255,199,115,0.45);
@@ -71,17 +66,11 @@
       border: none;
     }
 
+    /* auto-fit: ausgeblendete Kacheln fallen weg, die sichtbaren teilen sich die Breite gleichmäßig */
     .grid {
       display: grid;
-      grid-template-columns: repeat(6, 1fr);
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
       gap: 16px;
-    }
-
-    @media (max-width: 900px) {
-      .grid { grid-template-columns: repeat(3, 1fr); }
-    }
-    @media (max-width: 520px) {
-      .grid { grid-template-columns: repeat(2, 1fr); }
     }
 
     .tile {
@@ -95,6 +84,8 @@
       overflow: hidden;
       isolation: isolate;
     }
+
+    .tile.hidden { display: none; }
 
     .tile::before {
       content: "";
@@ -138,7 +129,7 @@
       <hr class="divider" />
 
       <section class="grid">
-        <div class="tile"><div class="value" id="years">0</div><div class="label">Jahr</div></div>
+        <div class="tile"><div class="value" id="years">0</div><div class="label">Jahre</div></div>
         <div class="tile"><div class="value" id="months">0</div><div class="label">Monate</div></div>
         <div class="tile"><div class="value" id="weeks">0</div><div class="label">Wochen</div></div>
         <div class="tile"><div class="value" id="days">0</div><div class="label">Tage</div></div>
@@ -208,16 +199,23 @@
       }
     }
 
+    // Setzt den Wert und blendet die ganze Kachel aus, wenn er 0 ist
+    function setTile(elm, value, singular, plural) {
+      elm.parentElement.classList.toggle('hidden', value === 0);
+      elm.nextElementSibling.textContent = value === 1 ? singular : plural;
+      setValue(elm, value);
+    }
+
     function update() {
       const now = new Date();
       const d = diffCalendar(now, targetDate);
 
-      setValue(el.years, d.years);
-      setValue(el.months, d.months);
-      setValue(el.weeks, d.weeks);
-      setValue(el.days, d.days);
-      setValue(el.hours, d.hours.toString().padStart(2,'0'));
-      setValue(el.minutes, d.minutes.toString().padStart(2,'0'));
+      setTile(el.years, d.years, 'Jahr', 'Jahre');
+      setTile(el.months, d.months, 'Monat', 'Monate');
+      setTile(el.weeks, d.weeks, 'Woche', 'Wochen');
+      setTile(el.days, d.days, 'Tag', 'Tage');
+      setTile(el.hours, d.hours, 'Stunde', 'Stunden');
+      setTile(el.minutes, d.minutes, 'Minute', 'Minuten');
     }
 
     update();

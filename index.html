@@ -7,29 +7,6 @@
 
 <style>
 
-#googleSearch {
-  margin-bottom: 20px;
-}
-
-#googleSearch input {
-  width: 600px;
-  max-width: 90%;
-  padding: 15px;
-  font-size: 20px;
-  border-radius: 30px;
-
-  background: #004080;   /* gleicher Hintergrund */
-  color: yellow;         /* gelbe Schrift */
-  border: 2px solid yellow;
-
-  outline: none;
-  text-align: center;
-}
-  #googleSearch input::placeholder {
-  color: yellow;
-  opacity: 0.7;
-}
-  
 body {
   font-family: Arial;
   background: #004080;
@@ -112,25 +89,24 @@ button {
 @media(max-width:500px){
   .container { grid-template-columns: 1fr; }
 }
+#modus { font-weight: bold; }
+.link-item { justify-content: flex-start; gap: 8px; }
+.link-item a { flex: 1; overflow-wrap: anywhere; }
+.griff, .werkzeug { display: none; }
+.anordnen .column { outline: 2px dashed yellow; }
+.anordnen .link-item { cursor: grab; user-select: none; }
+.anordnen .link-item a { pointer-events: none; }
+.anordnen .griff { display: block; font-size: 20px; padding: 0 4px; touch-action: none; }
+.anordnen .werkzeug { display: block; margin: 0; padding: 4px 6px; }
+.link-item.zieht { opacity: .6; outline: 2px solid yellow; cursor: grabbing; }
 </style>
 </head>
 
 <body>
 
-<form id="googleSearch"
-      action="https://www.google.com/search"
-      method="get"
-      target="_blank">
-
-    <input type="text"
-           name="q"
-           placeholder="Google durchsuchen..."
-           autocomplete="off"
-           autofocus>
-
-</form>
-
 <h1>🌍 Startseite</h1>
+
+<button type="button" id="modus" onclick="umschalten()">✏ Anordnen</button>
 
 <br>
 
@@ -154,134 +130,145 @@ const GET_URL = "https://api.jsonstorage.net/v1/json/f437dc9f-9db5-4810-901a-b1b
 const PUT_URL = "https://api.jsonstorage.net/v1/json/f437dc9f-9db5-4810-901a-b1b82168b89a/11d7832a-1d3e-4fa6-8b7a-7f278d9d617e?apiKey=46e42784-3612-4fa3-b9b0-15ccccad363e"; // MIT API KEY
 
 let links = [];
-let dragIndex = null;
+
 
 // ✅ Laden
+let geladen = false;      // ohne erfolgreiches Laden wird nie gespeichert
+let anordnen = false;
+
 function laden() {
   fetch(GET_URL + "?t=" + Date.now())
-    .then(res => res.json())
+    .then(res => { if (!res.ok) throw new Error(res.status); return res.json(); })
     .then(data => {
-      links = Array.isArray(data) ? data : [];
+      if (!Array.isArray(data)) throw new Error("keine Liste");
+      links = data;
+      geladen = true;
       anzeigen();
-    });
+    })
+    .catch(() => alert("Links konnten nicht geladen werden. Bitte Seite neu laden."));
 }
 
 // ✅ Speichern
 function speichern() {
+  if (!geladen) { alert("Nicht gespeichert: Die Links sind nicht geladen."); return; }
   fetch(PUT_URL, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(links)
-  });
+  })
+    .then(res => { if (!res.ok) throw new Error(res.status); })
+    .catch(() => alert("Speichern hat nicht geklappt."));
 }
 
 // ✅ Anzeige
+function element(tag, klasse, text) {
+  const e = document.createElement(tag);
+  if (klasse) e.className = klasse;
+  if (text) e.textContent = text;
+  return e;
+}
+
 function anzeigen() {
-  document.querySelectorAll(".column").forEach(col => {
-    const title = col.querySelector("h3").outerHTML;
-    col.innerHTML = title;
-  });
+  document.querySelectorAll(".link-item").forEach(e => e.remove());
+  document.body.classList.toggle("anordnen", anordnen);
 
-  links.sort((a,b)=>a.col-b.col||a.order-b.order)
-  .forEach((link,index)=>{
+  links.sort((a, b) => (a.col || 0) - (b.col || 0) || a.order - b.order)
+  .forEach(link => {
+    const div = element("div", "link-item");
+    div.link = link;
 
-    const div = document.createElement("div");
-    div.className="link-item";
-    div.draggable=true;
+    const a = element("a", "", link.name);
+    a.href = link.url;
+    a.target = "_blank";
+    a.draggable = false;
 
-    div.innerHTML = `
-      <a href="${link.url}" target="_blank">${link.name}</a>
-      <span class="menu-btn" onclick="toggleMenu(${index})">⋮</span>
+    const griff = element("span", "griff", "☰");
+    const stift = element("button", "werkzeug", "✏️");
+    stift.type = "button";
+    stift.title = "Ändern";
+    stift.onclick = () => aendern(link);
+    const weg = element("button", "werkzeug", "❌");
+    weg.type = "button";
+    weg.title = "Löschen";
+    weg.onclick = () => loeschen(link);
 
-      <div class="menu" id="menu-${index}">
-        <button onclick="hoch(${index})">⬆ Hoch</button>
-        <button onclick="runter(${index})">⬇ Runter</button>
-        <button onclick="linksBewegen(${index})">⬅ Links</button>
-        <button onclick="rechtsBewegen(${index})">➡ Rechts</button>
-        <button onclick="loeschen(${index})">❌ Löschen</button>
-      </div>
-    `;
-
-    div.addEventListener("dragstart",()=>dragIndex=index);
-    div.addEventListener("dragover",e=>e.preventDefault());
-
-    div.addEventListener("drop",()=>{
-      const moved=links[dragIndex];
-      links.splice(dragIndex,1);
-      links.splice(index,0,moved);
-      links.forEach((l,i)=>l.order=i);
-      speichern(); anzeigen();
-    });
-
-    document.querySelector(`.column[data-col="${link.col||0}"]`).appendChild(div);
+    div.append(griff, a, stift, weg);
+    div.addEventListener("pointerdown", ziehen);
+    document.querySelector(`.column[data-col="${link.col || 0}"]`).appendChild(div);
   });
 }
 
-// ✅ Menü
-function toggleMenu(i){
-  document.querySelectorAll(".menu").forEach(m=>m.style.display="none");
-  const m=document.getElementById("menu-"+i);
-  m.style.display = m.style.display==="block" ? "none" : "block";
+// ✅ Anordnen: Link anfassen und dorthin ziehen, wo er hin soll
+function umschalten() {
+  anordnen = !anordnen;
+  document.getElementById("modus").textContent = anordnen ? "✔ Fertig" : "✏ Anordnen";
+  anzeigen();
 }
 
-document.addEventListener("click",e=>{
-  if(!e.target.closest(".menu") && !e.target.closest(".menu-btn")){
-    document.querySelectorAll(".menu").forEach(m=>m.style.display="none");
+function ziehen(e) {
+  if (!anordnen || e.button !== 0 || e.target.closest("button")) return;
+  // Mit dem Finger nur am Griff, damit man die Seite noch wischen kann
+  if (e.pointerType === "touch" && !e.target.closest(".griff")) return;
+  e.preventDefault();
+
+  const div = e.currentTarget;
+  const vorher = reihenfolge();
+  div.classList.add("zieht");
+
+  function bewegen(ev) {
+    const spalte = document.elementsFromPoint(ev.clientX, ev.clientY)
+      .map(x => x.closest(".column")).find(Boolean);
+    if (!spalte) return;
+    const davor = [...spalte.querySelectorAll(".link-item")]
+      .filter(x => x !== div)
+      .find(x => {
+        const r = x.getBoundingClientRect();
+        return ev.clientY < r.top + r.height / 2;
+      });
+    spalte.insertBefore(div, davor || null);
   }
-});
 
-// ✅ Moves
-function hoch(i){
-  // nur innerhalb derselben Spalte verschieben
-  const aktueller = links[i];
+  function loslassen() {
+    window.removeEventListener("pointermove", bewegen);
+    window.removeEventListener("pointerup", loslassen);
+    window.removeEventListener("pointercancel", loslassen);
+    div.classList.remove("zieht");
+    if (reihenfolge() === vorher) return;
 
-  // finde alle Links in derselben Spalte
-  const gleicheSpalte = links
-    .map((l, idx) => ({...l, idx}))
-    .filter(l => l.col === aktueller.col)
-    .sort((a, b) => a.order - b.order);
+    document.querySelectorAll(".column").forEach(spalte => {
+      spalte.querySelectorAll(".link-item").forEach((x, i) => {
+        x.link.col = Number(spalte.dataset.col);
+        x.link.order = i;
+      });
+    });
+    speichern();
+    anzeigen();
+  }
 
-  // finde Position in der Spalte
-  const pos = gleicheSpalte.findIndex(l => l.idx === i);
-
-  if (pos <= 0) return; // schon oben
-
-  const andererIndex = gleicheSpalte[pos - 1].idx;
-
-  // order tauschen
-  const tmp = links[i].order;
-  links[i].order = links[andererIndex].order;
-  links[andererIndex].order = tmp;
-
-  speichern();
-  anzeigen();
+  window.addEventListener("pointermove", bewegen);
+  window.addEventListener("pointerup", loslassen);
+  window.addEventListener("pointercancel", loslassen);
 }
 
-
-function runter(i){
-  if(i >= links.length - 1) return;
-
-  const tmp = links[i].order;
-  links[i].order = links[i+1].order;
-  links[i+1].order = tmp;
-
-  speichern();
-  anzeigen();
+function reihenfolge() {
+  return [...document.querySelectorAll(".link-item")]
+    .map(x => x.parentElement.dataset.col + x.link.url + x.link.name).join("|");
 }
 
-
-function linksBewegen(i){
-  if(links[i].col>0){links[i].col--; speichern(); anzeigen();}
+// ✅ ändern und löschen
+function aendern(link) {
+  const name = prompt("Name", link.name);
+  if (name === null) return;
+  const url = prompt("Adresse", link.url);
+  if (url === null) return;
+  link.name = name.trim() || link.name;
+  link.url = url.trim() || link.url;
+  speichern(); anzeigen();
 }
 
-function rechtsBewegen(i){
-  if(links[i].col<3){links[i].col++; speichern(); anzeigen();}
-}
-
-// ✅ löschen
-function loeschen(i){
-  if(!confirm("Link löschen?")) return;
-  links.splice(i,1);
+function loeschen(link) {
+  if (!confirm("Link „" + link.name + "“ löschen?")) return;
+  links.splice(links.indexOf(link), 1);
   speichern(); anzeigen();
 }
 
